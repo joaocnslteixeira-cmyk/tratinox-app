@@ -55,6 +55,8 @@ let localDB = localBackup || INITIAL_DATA;
 let currentUser = JSON.parse(sessionStorage.getItem('currentUser')) || null;
 let currentPage = sessionStorage.getItem('currentPage') || 'dashboard';
 let prevPage = 'trabalhos-curso'; // página anterior para o botão voltar
+let histCurrentPage = 1;
+let histPageSize = 25;
 
 if (dbRef) {
     const connectedRef = firebase.database().ref(".info/connected");
@@ -267,7 +269,6 @@ function refreshData(id) {
     if(id === 'historico') {
         const tbody = document.getElementById('table-historico');
         const filterSelect = document.getElementById('history-filter-cliente');
-        const filterVal = filterSelect ? filterSelect.value : 'all';
         if(filterSelect) {
             const currentVal = filterSelect.value;
             const histClients = (db.clientes || []).filter(c => (db.servicos || []).some(s => s.status === 'Concluído' && s.clienteId === c.id)).sort((a,b) => String(a.name || '').localeCompare(String(b.name || '')));
@@ -278,18 +279,40 @@ function refreshData(id) {
                 opt.textContent = c.name;
                 filterSelect.appendChild(opt);
             });
-            filterSelect.value = currentVal;
+            filterSelect.value = [...filterSelect.options].some(o => o.value === currentVal) ? currentVal : 'all';
         }
+        const filterVal = filterSelect ? filterSelect.value : 'all';
         tbody.innerHTML = '';
         let servicosMostrados = (db.servicos || []).filter(s => s.status === 'Concluído');
         if(filterVal !== 'all') {
             const cid = parseInt(filterVal);
             servicosMostrados = servicosMostrados.filter(s => s.clienteId === cid);
         }
+        // Ordenar do mais recente para o mais antigo (por dataReal, depois dataEntrada, depois id)
+        servicosMostrados.sort((a, b) => {
+            const dateA = a.dataReal || a.dataEntrada || '';
+            const dateB = b.dataReal || b.dataEntrada || '';
+            if (dateB !== dateA) return dateB.localeCompare(dateA);
+            return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+
+        const pageSizeSelect = document.getElementById('history-page-size');
+        if (pageSizeSelect) {
+            const parsedSize = parseInt(pageSizeSelect.value);
+            if (!isNaN(parsedSize) && parsedSize > 0) histPageSize = parsedSize;
+        }
+        const totalItems = servicosMostrados.length;
+        const totalPages = Math.max(1, Math.ceil(totalItems / histPageSize));
+        if (histCurrentPage > totalPages) histCurrentPage = totalPages;
+        if (histCurrentPage < 1) histCurrentPage = 1;
+        const startIdx = (histCurrentPage - 1) * histPageSize;
+        const endIdx = Math.min(startIdx + histPageSize, totalItems);
+        const servicosPagina = servicosMostrados.slice(startIdx, endIdx);
+
         const pecasMap = new Map((db.pecas || []).map(x => [x.id, x]));
         const clientesMap = new Map((db.clientes || []).map(x => [x.id, x]));
         const histRows = [];
-        servicosMostrados.forEach(s => {
+        servicosPagina.forEach(s => {
             const p = pecasMap.get(s.partId);
             const c = clientesMap.get(s.clienteId);
             const isLate = s.dataPrevista < s.dataReal;
@@ -297,6 +320,7 @@ function refreshData(id) {
         });
         tbody.innerHTML = histRows.join('');
         if(!servicosMostrados.length) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:2rem; color: #888;">Nenhum registo encontrado para este filtro.</td></tr>';
+        renderHistPagination(totalItems, totalPages, startIdx, endIdx);
         enforceRoles();
     }
     if(id === 'pecas') {
@@ -324,6 +348,57 @@ function refreshData(id) {
     if(id === 'planeamento') {
         renderPlaneamento();
     }
+}
+
+window.histResetAndRefresh = function() {
+    histCurrentPage = 1;
+    refreshData('historico');
+};
+
+window.histMudarTamanhoPagina = function(val) {
+    const n = parseInt(val);
+    if (!isNaN(n) && n > 0) histPageSize = n;
+    histCurrentPage = 1;
+    refreshData('historico');
+};
+
+window.histMudarPagina = function(page) {
+    histCurrentPage = page;
+    refreshData('historico');
+    const pc = document.querySelector('.page-content');
+    if (pc) pc.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function renderHistPagination(totalItems, totalPages, startIdx, endIdx) {
+    const container = document.getElementById('history-pagination');
+    if (!container) return;
+    if (!totalItems) {
+        container.innerHTML = '';
+        return;
+    }
+
+    const pages = [];
+    for (let p = 1; p <= totalPages; p++) {
+        if (p === 1 || p === totalPages || (p >= histCurrentPage - 1 && p <= histCurrentPage + 1)) {
+            pages.push(p);
+        } else if (pages[pages.length - 1] !== '...') {
+            pages.push('...');
+        }
+    }
+
+    const buttonsHtml = pages.map(p => {
+        if (p === '...') return '<span class="pagination-ellipsis">...</span>';
+        return `<button class="page-btn ${p === histCurrentPage ? 'active' : ''}" onclick="histMudarPagina(${p})">${p}</button>`;
+    }).join('');
+
+    container.innerHTML = `
+        <div class="pagination-info">A mostrar <strong>${startIdx + 1}–${endIdx}</strong> de <strong>${totalItems}</strong> registos</div>
+        <div class="pagination-controls">
+            <button class="page-btn" onclick="histMudarPagina(${histCurrentPage - 1})" ${histCurrentPage <= 1 ? 'disabled' : ''} title="Página Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+            ${buttonsHtml}
+            <button class="page-btn" onclick="histMudarPagina(${histCurrentPage + 1})" ${histCurrentPage >= totalPages ? 'disabled' : ''} title="Próxima Página"><i class="fa-solid fa-chevron-right"></i></button>
+        </div>
+    `;
 }
 
 window.concluirServico = function(id) {
