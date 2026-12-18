@@ -48,6 +48,7 @@
                 <li data-target="planeamento"><i class="fa-solid fa-people-arrows"></i> Planeamento Diário</li>
                 <li data-target="novo-servico"><i class="fa-solid fa-plus-circle"></i> Novo Serviço</li>
                 <li data-target="trabalhos-curso"><i class="fa-solid fa-list-check"></i> Trabalhos em Curso</li>
+                <li data-target="folha-producao"><i class="fa-solid fa-file-lines"></i> Folha de Produção</li>
                 <li data-target="historico"><i class="fa-solid fa-clock-rotate-left"></i> Histórico</li>
                 <li data-target="pecas"><i class="fa-solid fa-cubes"></i> Peças</li>
                 <li data-target="clientes"><i class="fa-solid fa-users"></i> Clientes</li>
@@ -601,6 +602,286 @@
                                 <thead><tr><th>Guia</th><th>Peça</th><th>Quant.</th><th>Entrada</th><th>Entrega</th><th>Estado</th></tr></thead>
                                 <tbody id="cd-table-historico"></tbody>
                             </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PÁGINA: FOLHA DE PRODUÇÃO DIGITAL -->
+                <div id="page-folha-producao" class="page">
+                    <!-- Vista Lista de Trabalhos -->
+                    <div id="folha-lista-view">
+                        <div class="card">
+                            <div class="card-header-flex" style="flex-wrap:wrap;gap:1rem;align-items:center;">
+                                <div>
+                                    <h3 style="margin:0;"><i class="fa-solid fa-file-lines" style="color:var(--primary);"></i> Folha de Produção Digital</h3>
+                                    <p style="font-size:0.85rem;color:var(--text-muted);margin-top:4px;">Selecione um trabalho para abrir, preencher ou imprimir a ficha de produção.</p>
+                                </div>
+                                <div class="folha-search-wrap">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" id="folha-search" oninput="renderFolhaLista()" placeholder="Pesquisar cliente, guia, peça ou ref...">
+                                </div>
+                            </div>
+
+                            <div class="folha-filter-tabs" style="margin-bottom:1.2rem;">
+                                <button type="button" class="plan-tab active" data-fpfilter="ativos" onclick="folhaSetFiltro('ativos')">
+                                    <i class="fa-solid fa-list-check"></i> Em Curso / Pendentes <span class="badge" id="fp-count-ativos">0</span>
+                                </button>
+                                <button type="button" class="plan-tab" data-fpfilter="por_preencher" onclick="folhaSetFiltro('por_preencher')">
+                                    <i class="fa-regular fa-file"></i> Por Preencher <span class="badge" id="fp-count-pendentes">0</span>
+                                </button>
+                                <button type="button" class="plan-tab" data-fpfilter="preenchidas" onclick="folhaSetFiltro('preenchidas')">
+                                    <i class="fa-solid fa-clipboard-check"></i> Preenchidas <span class="badge" id="fp-count-preenchidas">0</span>
+                                </button>
+                                <button type="button" class="plan-tab" data-fpfilter="concluidos" onclick="folhaSetFiltro('concluidos')">
+                                    <i class="fa-solid fa-clock-rotate-left"></i> Concluídos
+                                </button>
+                            </div>
+
+                            <div id="folha-cards-grid" class="folha-cards-grid"></div>
+                        </div>
+                    </div>
+
+                    <!-- Vista Ficha Individual (Formato B) -->
+                    <div id="folha-detalhe-view" class="hidden">
+                        <div class="folha-top-actions no-print">
+                            <button type="button" class="btn secondary-btn" onclick="folhaVoltarLista()">
+                                <i class="fa-solid fa-arrow-left"></i> Voltar à Lista
+                            </button>
+                            <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+                                <span id="fp-status-pill" class="badge">Em Curso</span>
+                                <button type="button" class="btn outline-btn" onclick="window.print()">
+                                    <i class="fa-solid fa-print"></i> Imprimir / PDF
+                                </button>
+                                <button type="button" class="btn primary-btn editor-only" onclick="guardarFolhaProducao()">
+                                    <i class="fa-solid fa-floppy-disk"></i> Guardar Ficha
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="folha-sheet" id="folha-sheet-print">
+                            <input type="hidden" id="fp-servico-id">
+                            <input type="hidden" id="fp-peca-id">
+
+                            <div class="folha-sheet-header">
+                                <h2>FICHA DE PRODUÇÃO</h2>
+                                <span class="folha-sheet-subtitle">TRATINOX • Registo de Produção e Controlo</span>
+                            </div>
+
+                            <div id="fp-nota-secretaria-box" class="folha-nota-secretaria hidden no-print">
+                                <i class="fa-solid fa-note-sticky"></i>
+                                <div>
+                                    <strong>Nota da Secretaria:</strong>
+                                    <span id="fp-nota-secretaria-txt"></span>
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-3">
+                                <div class="folha-field">
+                                    <label>Cliente</label>
+                                    <input type="text" id="fp-cliente" disabled>
+                                </div>
+                                <div class="folha-field">
+                                    <label>Peça</label>
+                                    <input type="text" id="fp-peca" class="fp-editable">
+                                </div>
+                                <div class="folha-field">
+                                    <label>Ref</label>
+                                    <input type="text" id="fp-ref" class="fp-editable">
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-2">
+                                <div class="folha-field">
+                                    <label>Data Início</label>
+                                    <div class="folha-input-action">
+                                        <input type="date" id="fp-data-inicio" class="fp-editable">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetHoje('fp-data-inicio')" title="Preencher com hoje">Hoje</button>
+                                    </div>
+                                </div>
+                                <div class="folha-field">
+                                    <label>Hora de i. tratamento</label>
+                                    <div class="folha-input-action">
+                                        <input type="time" id="fp-hora-i-trat" class="fp-editable">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetAgora('fp-hora-i-trat')" title="Hora atual"><i class="fa-regular fa-clock"></i></button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-2">
+                                <div class="folha-field">
+                                    <label>Hora de f. tratamento</label>
+                                    <div class="folha-input-action">
+                                        <input type="time" id="fp-hora-f-trat" class="fp-editable">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetAgora('fp-hora-f-trat')" title="Hora atual"><i class="fa-regular fa-clock"></i></button>
+                                    </div>
+                                </div>
+                                <div class="folha-field">
+                                    <label>Data de fim</label>
+                                    <div class="folha-input-action">
+                                        <input type="date" id="fp-data-fim" class="fp-editable">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetHoje('fp-data-fim')" title="Preencher com hoje">Hoje</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-4">
+                                <div class="folha-field">
+                                    <label>Quantidade</label>
+                                    <input type="number" id="fp-qty" class="fp-editable">
+                                </div>
+                                <div class="folha-field">
+                                    <label>Peso (kg)</label>
+                                    <input type="text" id="fp-peso" class="fp-editable" placeholder="Ex: 0,001">
+                                </div>
+                                <div class="folha-field">
+                                    <label>Dm²</label>
+                                    <input type="text" id="fp-dm2" class="fp-editable">
+                                </div>
+                                <div class="folha-field">
+                                    <label>Potência (A)</label>
+                                    <input type="text" id="fp-potencia" class="fp-editable">
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-3">
+                                <div class="folha-field">
+                                    <label>Operador</label>
+                                    <select id="fp-operador" class="fp-editable">
+                                        <option value="">(Por atribuir)</option>
+                                        <option value="Nuno">Nuno</option>
+                                        <option value="Marcele">Marcele</option>
+                                        <option value="Cris">Cris</option>
+                                    </select>
+                                </div>
+                                <div class="folha-field">
+                                    <label>Guia</label>
+                                    <input type="text" id="fp-guia" class="fp-editable">
+                                </div>
+                                <div class="folha-field">
+                                    <label>Valor Passivação</label>
+                                    <input type="text" id="fp-valor-passivacao" class="fp-editable" placeholder="Ex: mV">
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-2">
+                                <div class="folha-field">
+                                    <label>Dimensões</label>
+                                    <input type="text" id="fp-dimensoes" class="fp-editable" placeholder="Ex: 13x2x4">
+                                </div>
+                                <div class="folha-field">
+                                    <label>Data de Prioridade</label>
+                                    <input type="date" id="fp-data-prioridade" class="fp-editable">
+                                </div>
+                            </div>
+
+                            <div class="table-responsive" style="margin:1.25rem 0;">
+                                <table class="folha-trat-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Tratamento</th>
+                                            <th>Desengorduramento</th>
+                                            <th>Decapagem</th>
+                                            <th>Eletropolimento</th>
+                                            <th>Passivação</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <th>Tempo</th>
+                                            <td><input type="text" id="fp-deseng-tempo" class="fp-editable" placeholder="-"></td>
+                                            <td><input type="text" id="fp-decap-tempo" class="fp-editable" placeholder="-"></td>
+                                            <td><input type="text" id="fp-electro-tempo" class="fp-editable" placeholder="-"></td>
+                                            <td><input type="text" id="fp-passiv-tempo" class="fp-editable" placeholder="-"></td>
+                                        </tr>
+                                        <tr>
+                                            <th>Produto</th>
+                                            <td><input type="text" id="fp-deseng" class="fp-editable" placeholder="-"></td>
+                                            <td><input type="text" id="fp-decap" class="fp-editable" placeholder="-"></td>
+                                            <td><input type="text" id="fp-electro" class="fp-editable" placeholder="-"></td>
+                                            <td><input type="text" id="fp-passiv" class="fp-editable" placeholder="-"></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="folha-grid-2">
+                                <div class="folha-field">
+                                    <label>Hora de i. embalo</label>
+                                    <div class="folha-input-action">
+                                        <input type="time" id="fp-hora-i-embalo" class="fp-editable">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetAgora('fp-hora-i-embalo')" title="Hora atual"><i class="fa-regular fa-clock"></i></button>
+                                    </div>
+                                </div>
+                                <div class="folha-field">
+                                    <label>Hora de f. embalo</label>
+                                    <div class="folha-input-action">
+                                        <input type="time" id="fp-hora-f-embalo" class="fp-editable">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetAgora('fp-hora-f-embalo')" title="Hora atual"><i class="fa-regular fa-clock"></i></button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-2">
+                                <div class="folha-field">
+                                    <label>Limpeza (após tratamento)</label>
+                                    <div class="folha-input-action">
+                                        <input type="text" id="fp-limpeza" class="fp-editable" placeholder="Ex: OK / Lavagem">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetTexto('fp-limpeza', '✓ OK')" title="Marcar OK">✓</button>
+                                    </div>
+                                </div>
+                                <div class="folha-field">
+                                    <label>Tipo de Inox</label>
+                                    <input type="text" id="fp-tipo-inox" class="fp-editable" placeholder="Ex: 304, 316L...">
+                                </div>
+                            </div>
+
+                            <div class="folha-grid-3 folha-checks-row">
+                                <label class="folha-check-pill">
+                                    <input type="checkbox" id="fp-ok" class="fp-editable">
+                                    <span><i class="fa-solid fa-check"></i> OK</span>
+                                </label>
+                                <div class="folha-field" style="margin:0;">
+                                    <label>Teste da passivação</label>
+                                    <div class="folha-input-action">
+                                        <input type="text" id="fp-teste-passivacao" class="fp-editable" placeholder="Ex: ✓ / Conforme">
+                                        <button type="button" class="folha-quick-btn editor-only no-print" onclick="fpSetTexto('fp-teste-passivacao', '✓')" title="Marcar ✓">✓</button>
+                                    </div>
+                                </div>
+                                <label class="folha-check-pill">
+                                    <input type="checkbox" id="fp-inspecao-visual" class="fp-editable">
+                                    <span><i class="fa-solid fa-eye"></i> Inspeção visual</span>
+                                </label>
+                            </div>
+
+                            <div class="folha-field" style="margin-top:1rem;">
+                                <label style="color:#1e3a8a;">Observações (Tratamento):</label>
+                                <textarea id="fp-obs-tratamento" class="fp-editable" rows="3" placeholder="Anotações sobre o tratamento..."></textarea>
+                            </div>
+
+                            <div class="folha-field" style="margin-top:0.85rem;">
+                                <label style="color:#1e3a8a;">Controle de Qualidade / Observações (Chegada e Saída):</label>
+                                <textarea id="fp-obs-qualidade" class="fp-editable" rows="3" placeholder="Registos de chegada, saída e controlo de qualidade..."></textarea>
+                            </div>
+
+                            <div class="folha-sheet-footer">
+                                <div class="folha-field" style="max-width:260px;">
+                                    <label>Data de Chegada</label>
+                                    <input type="date" id="fp-data-chegada" class="fp-editable">
+                                </div>
+                                <div class="folha-brand-mark">
+                                    <strong>TRATINOX</strong>
+                                    <span>AO SERVIÇO DA INDÚSTRIA</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="folha-bottom-actions no-print">
+                            <button type="button" class="btn secondary-btn" onclick="folhaVoltarLista()">
+                                <i class="fa-solid fa-arrow-left"></i> Voltar
+                            </button>
+                            <button type="button" class="btn primary-btn editor-only" style="padding:0.9rem 2rem;font-size:1rem;" onclick="guardarFolhaProducao()">
+                                <i class="fa-solid fa-floppy-disk"></i> Guardar Ficha de Produção
+                            </button>
                         </div>
                     </div>
                 </div>

@@ -718,3 +718,394 @@ body { font-family: var(--font-family); background: var(--bg-dark); color: var(-
         text-align: center;
     }
 }
+
+/* --- FOLHA DE PRODUÇÃO DIGITAL --- */
+.folha-search-wrap {
+    position: relative;
+    flex: 1;
+    min-width: 240px;
+    max-width: 360px;
+}
+
+.folha-search-wrap i {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.folha-search-wrap input {
+    width: 100%;
+    padding: 0.6rem 0.9rem 0.6rem 2.2rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: #f8fafc;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.9rem;
+    outline: none;
+}
+
+.folha-search-wrap input:focus {
+    border-color: var(--primary);
+    background: #ffffff;
+}
+
+.folha-filter-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.folha-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 1rem;
+}
+
+.folha-list-card {
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--primary);
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.folha-list-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.07);
+    border-color: var(--primary);
+}
+
+.folha-list-card.is-filled {
+    border-left-color: #10b981;
+}
+
+.folha-list-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.folha-list-client {
+    font-weight: 700;
+    color: var(--primary);
+    font-size: 0.9rem;
+}
+
+.folha-list-piece {
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text-main);
+}
+
+.folha-list-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.folha-list-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 0.5rem;
+    margin-top: 0.25rem;
+    border-top: 1px solid #f1f5f9;
+    font-size: 0.8rem;
+}
+
+.folha-top-actions, .folha-bottom-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.folha-bottom-actions {
+    margin-top: 1.25rem;
+    margin-bottom: 0;
+}
+
+.folha-sheet {
+    background: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 1.75rem;
+    max-width: 920px;
+    margin: 0 auto;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.05);
+}
+
+.folha-sheet-header {
+    text-align: center;
+    padding-bottom: 0.9rem;
+    margin-bottom: 1.15rem;
+    border-bottom: 2px solid #1e3a8a;
+}
+
+.folha-sheet-header h2 {
+    color: #1e3a8a;
+    font-size: 1.45rem;
+    letter-spacing: 0.04em;
+    margin: 0;
+}
+
+.folha-sheet-subtitle {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.folha-nota-secretaria {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.7rem 0.9rem;
+    background: #fffbeb;
+    border: 1px dashed #f59e0b;
+    border-radius: 8px;
+    color: #92400e;
+    font-size: 0.85rem;
+    margin-bottom: 1rem;
+}
+
+.folha-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.9rem;
+    margin-bottom: 0.75rem;
+}
+
+.folha-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.9rem;
+    margin-bottom: 0.75rem;
+}
+
+.folha-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.9rem;
+    margin-bottom: 0.75rem;
+}
+
+.folha-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.folha-field label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #334155;
+}
+
+.folha-field input, .folha-field select, .folha-field textarea {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 0.92rem;
+    font-weight: 500;
+    outline: none;
+}
+
+.folha-field input:focus, .folha-field select:focus, .folha-field textarea:focus {
+    border-color: var(--primary);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.folha-field input:disabled {
+    background: #f1f5f9;
+    color: #334155;
+    font-weight: 700;
+}
+
+.folha-input-action {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+}
+
+.folha-quick-btn {
+    padding: 0.58rem 0.7rem;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: var(--primary);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.folha-quick-btn:hover {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+}
+
+.folha-trat-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 580px;
+}
+
+.folha-trat-table th, .folha-trat-table td {
+    border: 1px solid #94a3b8;
+    padding: 0.45rem;
+    text-align: center;
+    font-size: 0.85rem;
+}
+
+.folha-trat-table thead th {
+    background: #f1f5f9;
+    color: #1e293b;
+    font-weight: 700;
+    padding: 0.6rem 0.4rem;
+}
+
+.folha-trat-table tbody th {
+    background: #f8fafc;
+    color: #334155;
+    font-weight: 700;
+    width: 110px;
+}
+
+.folha-trat-table td input {
+    width: 100%;
+    border: 1px solid transparent;
+    background: #f8fafc;
+    padding: 0.45rem 0.5rem;
+    border-radius: 5px;
+    text-align: center;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-main);
+    outline: none;
+}
+
+.folha-trat-table td input:focus {
+    border-color: var(--primary);
+    background: #ffffff;
+}
+
+.folha-checks-row {
+    align-items: end;
+    margin-top: 0.9rem;
+}
+
+.folha-check-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    padding: 0.65rem 0.9rem;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: #334155;
+    user-select: none;
+    transition: all 0.2s ease;
+    min-height: 42px;
+}
+
+.folha-check-pill input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: #10b981;
+    cursor: pointer;
+}
+
+.folha-check-pill:has(input:checked) {
+    background: rgba(16, 185, 129, 0.12);
+    border-color: #10b981;
+    color: #065f46;
+}
+
+.folha-sheet-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 1.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid #e2e8f0;
+}
+
+.folha-brand-mark {
+    text-align: right;
+    color: #64748b;
+}
+
+.folha-brand-mark strong {
+    display: block;
+    font-size: 1.15rem;
+    letter-spacing: 0.08em;
+    color: #334155;
+}
+
+.folha-brand-mark span {
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+}
+
+@media (max-width: 768px) {
+    .folha-sheet {
+        padding: 1rem;
+    }
+    .folha-grid-4, .folha-grid-3, .folha-grid-2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media print {
+    body {
+        background: #ffffff !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+    .sidebar, #sidebar-overlay, .topbar, .no-print, #toast-container {
+        display: none !important;
+    }
+    .content, .page-content {
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+    .folha-sheet {
+        border: 1.5px solid #000000;
+        box-shadow: none;
+        max-width: 100%;
+        padding: 1rem;
+    }
+    .folha-field input, .folha-field select, .folha-field textarea, .folha-trat-table td input {
+        background: #ffffff !important;
+    }
+}

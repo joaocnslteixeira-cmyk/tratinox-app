@@ -57,6 +57,8 @@ let currentPage = sessionStorage.getItem('currentPage') || 'dashboard';
 let prevPage = 'trabalhos-curso'; // página anterior para o botão voltar
 let histCurrentPage = 1;
 let histPageSize = 25;
+let folhaCurrentFilter = 'ativos';
+let folhaActiveServiceId = null;
 
 if (dbRef) {
     const connectedRef = firebase.database().ref(".info/connected");
@@ -78,13 +80,13 @@ if (dbRef) {
             localDB.users = INITIAL_DATA.users;
             localDB = fixPecasLegadas(localDB);
             saveLocalBackup(localDB);
-            if (currentUser && currentPage !== 'detalhe-servico') refreshData(currentPage);
+            if (currentUser && currentPage !== 'detalhe-servico' && currentPage !== 'edicao' && !(currentPage === 'folha-producao' && folhaActiveServiceId)) refreshData(currentPage);
         }
     }, (error) => {
         showToast("AVISO: sem ligação à nuvem.");
         const backup = loadLocalBackup();
         if(backup) { localDB = backup; localDB.users = INITIAL_DATA.users; localDB = fixPecasLegadas(localDB); }
-        if(currentUser && currentPage !== 'detalhe-servico') refreshData(currentPage);
+        if(currentUser && currentPage !== 'detalhe-servico' && currentPage !== 'edicao' && !(currentPage === 'folha-producao' && folhaActiveServiceId)) refreshData(currentPage);
     });
 }
 
@@ -347,6 +349,13 @@ function refreshData(id) {
     }
     if(id === 'planeamento') {
         renderPlaneamento();
+    }
+    if(id === 'folha-producao') {
+        if (folhaActiveServiceId) {
+            abrirFolhaProducao(folhaActiveServiceId);
+        } else {
+            folhaVoltarLista();
+        }
     }
 }
 
@@ -709,7 +718,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else alert('Errado.');
     });
     document.getElementById('logout-btn').onclick = () => { currentUser = null; sessionStorage.clear(); location.reload(); };
-    document.querySelectorAll('.nav-links li, .nav-btn').forEach(el => el.onclick = (e) => { const t = e.currentTarget.getAttribute('data-target'); if(t) switchPage(t); });
+    document.querySelectorAll('.nav-links li, .nav-btn').forEach(el => el.onclick = (e) => { const t = e.currentTarget.getAttribute('data-target'); if(t) { if(t === 'folha-producao') folhaActiveServiceId = null; switchPage(t); } });
 
     const nsInpCliente = document.getElementById('ns-search-cliente');
     const nsInpPeca = document.getElementById('ns-search-peca');
@@ -1333,4 +1342,370 @@ window.planDrop = function(e, workerName) {
 
         renderPlaneamento();
     }
+};
+
+// --- FOLHA DE PRODUÇÃO DIGITAL ---
+function fpEscHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function isFolhaPreenchida(s) {
+    if (!s) return false;
+    return !!(
+        s.folhaPreenchidaEm ||
+        s.dataInicioProd ||
+        s.horaInicioTrat ||
+        s.horaFimTrat ||
+        s.dataFimProd ||
+        s.valorPassivacao ||
+        s.horaInicioEmbalo ||
+        s.horaFimEmbalo ||
+        s.limpezaPosTrat ||
+        s.qcOk ||
+        s.testePassivacao ||
+        s.inspecaoVisual ||
+        s.obsTratamento ||
+        s.obsQualidade
+    );
+}
+
+function fpBuildDimensoes(s, p) {
+    if (s && s.dimensoesFicha) return s.dimensoesFicha;
+    if (p && p.dimensoesTexto) return p.dimensoesTexto;
+    if (!p) return '';
+    const dims = [p.comprimento, p.altura, p.largura].map(v => String(v || '').trim()).filter(Boolean);
+    let txt = dims.join('x');
+    if (p.diametro && String(p.diametro).trim()) {
+        txt = txt ? `${txt} Ø${String(p.diametro).trim()}` : `Ø${String(p.diametro).trim()}`;
+    }
+    return txt;
+}
+
+window.folhaSetFiltro = function(filtro) {
+    folhaCurrentFilter = filtro;
+    document.querySelectorAll('#page-folha-producao .plan-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-fpfilter') === filtro);
+    });
+    renderFolhaLista();
+};
+
+window.folhaVoltarLista = function() {
+    folhaActiveServiceId = null;
+    const listaView = document.getElementById('folha-lista-view');
+    const detalheView = document.getElementById('folha-detalhe-view');
+    if (listaView) listaView.classList.remove('hidden');
+    if (detalheView) detalheView.classList.add('hidden');
+    renderFolhaLista();
+};
+
+window.renderFolhaLista = function() {
+    const grid = document.getElementById('folha-cards-grid');
+    if (!grid) return;
+    const db = getDB();
+    const pecasMap = new Map((db.pecas || []).map(x => [x.id, x]));
+    const clientesMap = new Map((db.clientes || []).map(x => [x.id, x]));
+
+    const allServices = db.servicos || [];
+    const ativos = allServices.filter(s => s.status === 'Em Curso' || s.status === 'Pendente');
+    const porPreencher = ativos.filter(s => !isFolhaPreenchida(s));
+    const preenchidas = ativos.filter(s => isFolhaPreenchida(s));
+
+    const cAtivos = document.getElementById('fp-count-ativos');
+    const cPend = document.getElementById('fp-count-pendentes');
+    const cPreench = document.getElementById('fp-count-preenchidas');
+    if (cAtivos) cAtivos.textContent = ativos.length;
+    if (cPend) cPend.textContent = porPreencher.length;
+    if (cPreench) cPreench.textContent = preenchidas.length;
+
+    let list = [];
+    if (folhaCurrentFilter === 'ativos') list = ativos;
+    else if (folhaCurrentFilter === 'por_preencher') list = porPreencher;
+    else if (folhaCurrentFilter === 'preenchidas') list = preenchidas;
+    else if (folhaCurrentFilter === 'concluidos') {
+        list = allServices
+            .filter(s => s.status === 'Concluído')
+            .sort((a, b) => {
+                const dA = a.dataReal || a.dataEntrada || '';
+                const dB = b.dataReal || b.dataEntrada || '';
+                if (dB !== dA) return dB.localeCompare(dA);
+                return (Number(b.id) || 0) - (Number(a.id) || 0);
+            });
+    }
+
+    const searchInput = document.getElementById('folha-search');
+    const q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+    if (q) {
+        list = list.filter(s => {
+            const p = pecasMap.get(s.partId);
+            const c = clientesMap.get(s.clienteId);
+            const hay = [
+                c ? c.name : '',
+                s.guia || '',
+                p ? p.name : '',
+                p ? p.ref : '',
+                p ? p.refInterna : '',
+                s.trabalhador || ''
+            ].join(' ').toLowerCase();
+            return hay.includes(q);
+        });
+    }
+
+    // Limitar concluídos sem pesquisa a 60 cartões recentes para manter fluidez no tablet
+    if (folhaCurrentFilter === 'concluidos' && !q && list.length > 60) {
+        list = list.slice(0, 60);
+    }
+
+    if (!list.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:2.5rem;color:var(--text-muted);border:1px dashed var(--border-color);border-radius:10px;">Nenhum trabalho encontrado para este filtro.</div>';
+        return;
+    }
+
+    grid.innerHTML = list.map(s => {
+        const p = pecasMap.get(s.partId);
+        const c = clientesMap.get(s.clienteId);
+        const filled = isFolhaPreenchida(s);
+        const statusBadge = filled
+            ? `<span class="badge success"><i class="fa-solid fa-check"></i> Preenchida${s.qcOk ? ' • OK' : ''}</span>`
+            : `<span class="badge warning"><i class="fa-regular fa-pen-to-square"></i> Por Preencher</span>`;
+        const opBadge = s.trabalhador
+            ? `<span><i class="fa-solid fa-user"></i> ${fpEscHtml(s.trabalhador)}</span>`
+            : `<span><i class="fa-regular fa-user"></i> Sem operador</span>`;
+
+        return `
+            <div class="folha-list-card ${filled ? 'is-filled' : ''}" onclick="abrirFolhaProducao(${s.id})">
+                <div class="folha-list-top">
+                    <span class="folha-list-client">${fpEscHtml(c ? c.name : 'Cliente Desconhecido')}</span>
+                    <span class="kanban-guia">Guia ${fpEscHtml(s.guia || '-')}</span>
+                </div>
+                <div class="folha-list-piece">${fpEscHtml(p ? p.name : '-')}</div>
+                <div class="folha-list-meta">
+                    ${p && (p.ref || p.refInterna) ? `<span><strong>Ref:</strong> ${fpEscHtml(p.ref || p.refInterna)}</span>` : ''}
+                    <span><strong>Qtd:</strong> ${s.qty || 0} pcs</span>
+                    ${s.dataPrevista ? `<span><strong>Prazo:</strong> ${fpEscHtml(s.dataPrevista)}</span>` : ''}
+                </div>
+                <div class="folha-list-footer">
+                    ${opBadge}
+                    ${statusBadge}
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+window.abrirFolhaProducao = function(servicoId) {
+    const db = getDB();
+    const s = (db.servicos || []).find(x => x.id === servicoId);
+    if (!s) {
+        folhaVoltarLista();
+        return;
+    }
+    const p = (db.pecas || []).find(x => x.id === s.partId);
+    const c = (db.clientes || []).find(x => x.id === s.clienteId);
+
+    folhaActiveServiceId = servicoId;
+    const listaView = document.getElementById('folha-lista-view');
+    const detalheView = document.getElementById('folha-detalhe-view');
+    if (listaView) listaView.classList.add('hidden');
+    if (detalheView) detalheView.classList.remove('hidden');
+
+    const pill = document.getElementById('fp-status-pill');
+    if (pill) {
+        pill.textContent = s.status || 'Em Curso';
+        pill.className = 'badge ' + (s.status === 'Concluído' ? 'success' : (s.status === 'Pendente' ? 'warning' : ''));
+        if (s.status === 'Em Curso') pill.style.cssText = 'background:rgba(37,99,235,0.12);color:#2563eb;';
+        else pill.style.cssText = '';
+    }
+
+    const notaBox = document.getElementById('fp-nota-secretaria-box');
+    const notaTxt = document.getElementById('fp-nota-secretaria-txt');
+    if (notaBox && notaTxt) {
+        if (s.observacoes && String(s.observacoes).trim()) {
+            notaTxt.textContent = s.observacoes;
+            notaBox.classList.remove('hidden');
+        } else {
+            notaTxt.textContent = '';
+            notaBox.classList.add('hidden');
+        }
+    }
+
+    const setV = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = (val !== undefined && val !== null) ? val : '';
+    };
+
+    setV('fp-servico-id', s.id);
+    setV('fp-peca-id', s.partId || '');
+    setV('fp-cliente', c ? c.name : 'Cliente Desconhecido');
+    setV('fp-peca', p ? p.name : '');
+    setV('fp-ref', p ? (p.ref || p.refInterna || '') : '');
+
+    setV('fp-data-inicio', s.dataInicioProd || '');
+    setV('fp-hora-i-trat', s.horaInicioTrat || '');
+    setV('fp-hora-f-trat', s.horaFimTrat || '');
+    setV('fp-data-fim', s.dataFimProd || '');
+
+    setV('fp-qty', s.qty || '');
+    setV('fp-peso', p && p.peso !== undefined && p.peso !== null ? p.peso : '');
+    setV('fp-dm2', p ? (p.dm2 || '') : '');
+    setV('fp-potencia', p && p.potencia !== undefined && p.potencia !== null ? p.potencia : '');
+
+    setV('fp-operador', s.trabalhador || '');
+    setV('fp-guia', s.guia || '');
+    setV('fp-valor-passivacao', s.valorPassivacao || '');
+    setV('fp-dimensoes', fpBuildDimensoes(s, p));
+    setV('fp-data-prioridade', s.dataPrevista || '');
+
+    setV('fp-deseng-tempo', p ? (p.desengTempo || '') : '');
+    setV('fp-deseng', p ? (p.deseng || '') : '');
+    setV('fp-decap-tempo', p ? (p.decapTempo || '') : '');
+    setV('fp-decap', p ? (p.decap || '') : '');
+    setV('fp-electro-tempo', p ? (p.electroTempo || '') : '');
+    setV('fp-electro', p ? (p.electro || '') : '');
+    setV('fp-passiv-tempo', p ? (p.passivTempo || '') : '');
+    setV('fp-passiv', p ? (p.passiv || '') : '');
+
+    setV('fp-hora-i-embalo', s.horaInicioEmbalo || '');
+    setV('fp-hora-f-embalo', s.horaFimEmbalo || '');
+    setV('fp-limpeza', s.limpezaPosTrat || '');
+    setV('fp-tipo-inox', p ? (p.tipoInox || '') : '');
+
+    const okEl = document.getElementById('fp-ok');
+    if (okEl) okEl.checked = !!s.qcOk;
+    setV('fp-teste-passivacao', s.testePassivacao || '');
+    const inspEl = document.getElementById('fp-inspecao-visual');
+    if (inspEl) inspEl.checked = !!s.inspecaoVisual;
+
+    setV('fp-obs-tratamento', s.obsTratamento || '');
+    setV('fp-obs-qualidade', s.obsQualidade || '');
+    setV('fp-data-chegada', s.dataEntrada || '');
+
+    const canEdit = currentUser && currentUser.role === 'EDITOR';
+    document.querySelectorAll('#folha-detalhe-view .fp-editable').forEach(el => {
+        el.disabled = !canEdit;
+    });
+    enforceRoles();
+
+    const pc = document.querySelector('.page-content');
+    if (pc) pc.scrollTo(0, 0);
+};
+
+window.fpSetHoje = function(inputId) {
+    const el = document.getElementById(inputId);
+    if (!el || el.disabled) return;
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    el.value = `${yyyy}-${mm}-${dd}`;
+};
+
+window.fpSetAgora = function(inputId) {
+    const el = document.getElementById(inputId);
+    if (!el || el.disabled) return;
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const min = String(now.getMinutes()).padStart(2, '0');
+    el.value = `${hh}:${min}`;
+};
+
+window.fpSetTexto = function(inputId, texto) {
+    const el = document.getElementById(inputId);
+    if (!el || el.disabled) return;
+    el.value = texto;
+};
+
+window.guardarFolhaProducao = function() {
+    if (!currentUser || currentUser.role !== 'EDITOR') return showToast('Sem permissão.');
+    const db = getDB();
+    const servicoId = parseInt(document.getElementById('fp-servico-id').value);
+    const pecaId = parseInt(document.getElementById('fp-peca-id').value);
+    const s = (db.servicos || []).find(x => x.id === servicoId);
+    if (!s) return showToast('Serviço não encontrado.');
+
+    const getV = (id) => {
+        const el = document.getElementById(id);
+        return el ? el.value : '';
+    };
+
+    // 1. Gravar dados no Serviço (incluindo campos extra da Folha de Produção)
+    const guiaVal = getV('fp-guia').trim();
+    if (guiaVal) s.guia = guiaVal;
+    const qtyVal = parseInt(getV('fp-qty'));
+    if (!isNaN(qtyVal) && qtyVal > 0) s.qty = qtyVal;
+    s.trabalhador = getV('fp-operador');
+    s.dataPrevista = getV('fp-data-prioridade') || s.dataPrevista;
+    s.dataEntrada = getV('fp-data-chegada') || s.dataEntrada;
+
+    s.dataInicioProd = getV('fp-data-inicio');
+    s.horaInicioTrat = getV('fp-hora-i-trat');
+    s.horaFimTrat = getV('fp-hora-f-trat');
+    s.dataFimProd = getV('fp-data-fim');
+    s.valorPassivacao = getV('fp-valor-passivacao').trim();
+    const dimVal = getV('fp-dimensoes').trim();
+    s.dimensoesFicha = dimVal;
+    s.horaInicioEmbalo = getV('fp-hora-i-embalo');
+    s.horaFimEmbalo = getV('fp-hora-f-embalo');
+    s.limpezaPosTrat = getV('fp-limpeza').trim();
+
+    const okEl = document.getElementById('fp-ok');
+    s.qcOk = okEl ? okEl.checked : false;
+    s.testePassivacao = getV('fp-teste-passivacao').trim();
+    const inspEl = document.getElementById('fp-inspecao-visual');
+    s.inspecaoVisual = inspEl ? inspEl.checked : false;
+
+    s.obsTratamento = getV('fp-obs-tratamento').trim();
+    s.obsQualidade = getV('fp-obs-qualidade').trim();
+    s.folhaPreenchidaEm = new Date().toISOString();
+
+    // 2. Gravar automaticamente na Receita Base da Peça Mestre
+    const p = (db.pecas || []).find(x => x.id === pecaId);
+    if (p) {
+        const nomeVal = getV('fp-peca').trim();
+        if (nomeVal) p.name = nomeVal;
+        p.ref = getV('fp-ref').trim();
+
+        const pesoRaw = getV('fp-peso').trim().replace(',', '.');
+        if (pesoRaw === '') {
+            p.peso = 0;
+        } else {
+            const pesoNum = parseFloat(pesoRaw);
+            if (!isNaN(pesoNum)) p.peso = pesoNum;
+        }
+
+        p.dm2 = getV('fp-dm2').trim();
+
+        const potRaw = getV('fp-potencia').trim().replace(',', '.');
+        if (potRaw === '') {
+            p.potencia = 0;
+        } else {
+            const potNum = parseFloat(potRaw);
+            if (!isNaN(potNum)) p.potencia = potNum;
+        }
+
+        p.tipoInox = getV('fp-tipo-inox').trim();
+
+        p.desengTempo = getV('fp-deseng-tempo').trim();
+        p.deseng = getV('fp-deseng').trim();
+        p.decapTempo = getV('fp-decap-tempo').trim();
+        p.decap = getV('fp-decap').trim();
+        p.electroTempo = getV('fp-electro-tempo').trim();
+        p.electro = getV('fp-electro').trim();
+        p.passivTempo = getV('fp-passiv-tempo').trim();
+        p.passiv = getV('fp-passiv').trim();
+
+        p.dimensoesTexto = dimVal;
+        const dimMatch = dimVal.match(/^\s*([0-9.,]+)\s*[x×]\s*([0-9.,]+)(?:\s*[x×]\s*([0-9.,]+))?\s*$/i);
+        if (dimMatch) {
+            p.comprimento = dimMatch[1];
+            p.altura = dimMatch[2];
+            p.largura = dimMatch[3] || '';
+        }
+    }
+
+    saveDB(db);
+    showToast('Ficha de Produção guardada e sincronizada nos dois locais! ✅');
 };
