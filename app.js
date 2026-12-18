@@ -1797,7 +1797,8 @@ window.guardarFolhaProducao = function() {
 const EXP_PRINCIPAIS_KEYS = new Set([
     'cliente', 'guia', 'ref', 'refInterna', 'peca', 'qty', 'peso', 'pesoTotal',
     'dm2', 'tipoInox', 'ciclo', 'potencia', 'dimensoes', 'dataEntrada',
-    'dataPrevista', 'trabalhador', 'status', 'foto', 'observacoes'
+    'dataPrevista', 'trabalhador', 'status', 'foto', 'observacoes',
+    'deseng', 'decap', 'electro', 'passiv'
 ]);
 
 const EXP_COLUMNS = [
@@ -1821,19 +1822,14 @@ const EXP_COLUMNS = [
     { key: 'status', header: 'Estado', get: (s) => s.status || '' },
     { key: 'foto', header: 'Foto', get: (s) => s.foto ? 'Sim' : 'Não' },
     { key: 'observacoes', header: 'Observações', get: (s) => s.observacoes || '' },
-    {
-        key: 'banhos',
-        header: 'Banhos e Tempos',
-        get: (s, p) => {
-            if (!p) return '';
-            const parts = [];
-            if (p.deseng) parts.push(`Deseng: ${p.deseng}${p.desengTempo ? ' (' + p.desengTempo + ')' : ''}`);
-            if (p.decap) parts.push(`Decap: ${p.decap}${p.decapTempo ? ' (' + p.decapTempo + ')' : ''}`);
-            if (p.electro) parts.push(`Electro: ${p.electro}${p.electroTempo ? ' (' + p.electroTempo + ')' : ''}`);
-            if (p.passiv) parts.push(`Passiv: ${p.passiv}${p.passivTempo ? ' (' + p.passivTempo + ')' : ''}`);
-            return parts.join(' | ');
-        }
-    },
+    { key: 'deseng', header: 'Desengorduramento', get: (s, p) => p ? (p.deseng || '') : '' },
+    { key: 'desengTempo', group: 'deseng', header: 'Tempo Deseng.', get: (s, p) => p ? (p.desengTempo || '') : '' },
+    { key: 'decap', header: 'Decapagem', get: (s, p) => p ? (p.decap || '') : '' },
+    { key: 'decapTempo', group: 'decap', header: 'Tempo Decap.', get: (s, p) => p ? (p.decapTempo || '') : '' },
+    { key: 'electro', header: 'Eletropolimento', get: (s, p) => p ? (p.electro || '') : '' },
+    { key: 'electroTempo', group: 'electro', header: 'Tempo Eletro.', get: (s, p) => p ? (p.electroTempo || '') : '' },
+    { key: 'passiv', header: 'Passivação', get: (s, p) => p ? (p.passiv || '') : '' },
+    { key: 'passivTempo', group: 'passiv', header: 'Tempo Passiv.', get: (s, p) => p ? (p.passivTempo || '') : '' },
     {
         key: 'folhaProd',
         header: 'Folha de Produção',
@@ -1898,7 +1894,7 @@ function getSelectedExportCols() {
     document.querySelectorAll('#exp-cols-grid input[type="checkbox"]:checked').forEach(chk => {
         checked.add(chk.value);
     });
-    return EXP_COLUMNS.filter(col => checked.has(col.key));
+    return EXP_COLUMNS.filter(col => checked.has(col.group || col.key));
 }
 
 window.renderExportPage = function() {
@@ -2045,7 +2041,7 @@ window.exportarExcelPersonalizado = function() {
 };
 
 window.exportarTrabalhosCursoRapido = function() {
-    const cols = EXP_COLUMNS.filter(col => EXP_PRINCIPAIS_KEYS.has(col.key));
+    const cols = EXP_COLUMNS.filter(col => EXP_PRINCIPAIS_KEYS.has(col.group || col.key));
     const { list, pecasMap, clientesMap } = getExportServicesFiltered('ativos', 'all');
     if (!list.length) return showToast('Não há trabalhos em curso para exportar.');
 
