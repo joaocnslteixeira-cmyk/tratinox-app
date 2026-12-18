@@ -1109,3 +1109,60 @@ body { font-family: var(--font-family); background: var(--bg-dark); color: var(-
         background: #ffffff !important;
     }
 }
+
+/* --- NAVEGAÇÃO ANTERIOR/SEGUINTE NA FICHA DE CONSULTA --- */
+.dv-nav-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 3px 6px;
+}
+
+.dv-nav-pos {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-main);
+    min-width: 48px;
+    text-align: center;
+}
+
+/* --- EXPORTAR EXCEL --- */
+.exp-fields-box {
+    background: #f8fafc;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1rem 1.2rem;
+}
+
+.exp-cols-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: 0.5rem 0.9rem;
+}
+
+.exp-col-chk {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-main);
+    cursor: pointer;
+    padding: 0.3rem 0.45rem;
+    border-radius: 6px;
+    user-select: none;
+}
+
+.exp-col-chk:hover {
+    background: rgba(37, 99, 235, 0.06);
+}
+
+.exp-col-chk input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #059669;
+    cursor: pointer;
+}

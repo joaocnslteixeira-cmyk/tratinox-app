@@ -59,6 +59,7 @@ let histCurrentPage = 1;
 let histPageSize = 25;
 let folhaCurrentFilter = 'ativos';
 let folhaActiveServiceId = null;
+let detalheNavIds = [];
 
 if (dbRef) {
     const connectedRef = firebase.database().ref(".info/connected");
@@ -357,6 +358,9 @@ function refreshData(id) {
             folhaVoltarLista();
         }
     }
+    if(id === 'exportar-excel') {
+        renderExportPage();
+    }
 }
 
 window.histResetAndRefresh = function() {
@@ -448,6 +452,79 @@ window.eliminarHistorico = function(id) {
     if(db.servicos) { db.servicos = db.servicos.filter(x => x.id !== id); saveDB(db); showToast('Apagado!'); if(currentPage === 'historico') refreshData('historico'); }
 };
 
+function buildDetalheNavList(sourcePage, currentServico, db) {
+    const servicos = db.servicos || [];
+    const clientes = db.clientes || [];
+    let ids = [];
+
+    if (sourcePage === 'trabalhos-curso') {
+        const ativos = servicos.filter(x => x.status === 'Em Curso' || x.status === 'Pendente');
+        const grouped = {};
+        ativos.forEach(x => {
+            if (!grouped[x.clienteId]) grouped[x.clienteId] = [];
+            grouped[x.clienteId].push(x);
+        });
+        const clientIds = Object.keys(grouped).sort((a, b) => {
+            const cA = clientes.find(c => c.id === parseInt(a));
+            const cB = clientes.find(c => c.id === parseInt(b));
+            return (cA ? cA.name : '').localeCompare(cB ? cB.name : '');
+        });
+        ids = clientIds.flatMap(cid => grouped[cid].map(x => x.id));
+    } else if (sourcePage === 'historico') {
+        const filterSelect = document.getElementById('history-filter-cliente');
+        const filterVal = filterSelect ? filterSelect.value : 'all';
+        let list = servicos.filter(x => x.status === 'Concluído');
+        if (filterVal !== 'all') {
+            const cid = parseInt(filterVal);
+            list = list.filter(x => x.clienteId === cid);
+        }
+        list.sort((a, b) => {
+            const dateA = a.dataReal || a.dataEntrada || '';
+            const dateB = b.dataReal || b.dataEntrada || '';
+            if (dateB !== dateA) return dateB.localeCompare(dateA);
+            return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+        ids = list.map(x => x.id);
+    } else if (sourcePage === 'cliente-detalhe' && currentServico) {
+        if (currentServico.status === 'Concluído') {
+            ids = servicos.filter(x => x.clienteId === currentServico.clienteId && x.status === 'Concluído').map(x => x.id);
+        } else {
+            ids = servicos.filter(x => x.clienteId === currentServico.clienteId && x.status === 'Em Curso').map(x => x.id);
+        }
+    } else if (sourcePage === 'planeamento') {
+        const ativos = servicos.filter(x => x.status === 'Em Curso' || x.status === 'Pendente');
+        ids = ativos.map(x => x.id);
+    }
+
+    if (!ids.includes(currentServico.id)) {
+        ids = [currentServico.id];
+    }
+    return ids;
+}
+
+function updateDetalheNavUI() {
+    const posEl = document.getElementById('dv-nav-pos');
+    const prevBtn = document.getElementById('dv-prev-btn');
+    const nextBtn = document.getElementById('dv-next-btn');
+    const idx = detalheNavIds.indexOf(window.currentViewingServicoId);
+    const total = detalheNavIds.length || 1;
+    const pos = idx >= 0 ? idx + 1 : 1;
+    if (posEl) posEl.textContent = `${pos} / ${total}`;
+    if (prevBtn) prevBtn.disabled = idx <= 0;
+    if (nextBtn) nextBtn.disabled = idx < 0 || idx >= total - 1;
+}
+
+window.navegarServicoDetalhe = function(offset) {
+    if (!detalheNavIds.length) return;
+    const idx = detalheNavIds.indexOf(window.currentViewingServicoId);
+    if (idx < 0) return;
+    const targetIdx = idx + offset;
+    if (targetIdx < 0 || targetIdx >= detalheNavIds.length) return;
+    verServico(detalheNavIds[targetIdx]);
+    const pc = document.querySelector('.page-content');
+    if (pc) pc.scrollTo(0, 0);
+};
+
 window.verServico = function(servicoId) {
     const db = getDB();
     const s = (db.servicos || []).find(x => x.id === servicoId);
@@ -465,28 +542,28 @@ window.verServico = function(servicoId) {
     const planDiaEl = document.getElementById('dv-data-planeada');
     if(planDiaEl) planDiaEl.value = s.dataPlaneada || '-';
     document.getElementById('dv-observacoes').value = s.observacoes || '';
-    if(p) {
-        document.getElementById('dv-ref').value = p.ref || '';
-        document.getElementById('dv-ref-interna').value = p.refInterna || '';
-        document.getElementById('dv-nome').value = p.name || '';
-        document.getElementById('dv-peso').value = p.peso ? p.peso + ' kg' : '';
-        document.getElementById('dv-ciclo').value = p.ciclo || '';
-        document.getElementById('dv-potencia').value = p.potencia ? p.potencia + ' A' : '';
-        document.getElementById('dv-tipo-inox').value = p.tipoInox || '';
-        document.getElementById('dv-comprimento').value = p.comprimento || '';
-        document.getElementById('dv-altura').value = p.altura || '';
-        document.getElementById('dv-largura').value = p.largura || '';
-        document.getElementById('dv-diametro').value = p.diametro || '';
-        document.getElementById('dv-dm2').value = p.dm2 || '';
-        document.getElementById('dv-deseng').value = p.deseng || '';
-        document.getElementById('dv-deseng-tempo').value = p.desengTempo || '';
-        document.getElementById('dv-decap').value = p.decap || '';
-        document.getElementById('dv-decap-tempo').value = p.decapTempo || '';
-        document.getElementById('dv-electro').value = p.electro || '';
-        document.getElementById('dv-electro-tempo').value = p.electroTempo || '';
-        document.getElementById('dv-passiv').value = p.passiv || '';
-        document.getElementById('dv-passiv-tempo').value = p.passivTempo || '';
-    }
+
+    document.getElementById('dv-ref').value = p ? (p.ref || '') : '';
+    document.getElementById('dv-ref-interna').value = p ? (p.refInterna || '') : '';
+    document.getElementById('dv-nome').value = p ? (p.name || '') : '';
+    document.getElementById('dv-peso').value = (p && p.peso) ? p.peso + ' kg' : '';
+    document.getElementById('dv-ciclo').value = p ? (p.ciclo || '') : '';
+    document.getElementById('dv-potencia').value = (p && p.potencia) ? p.potencia + ' A' : '';
+    document.getElementById('dv-tipo-inox').value = p ? (p.tipoInox || '') : '';
+    document.getElementById('dv-comprimento').value = p ? (p.comprimento || '') : '';
+    document.getElementById('dv-altura').value = p ? (p.altura || '') : '';
+    document.getElementById('dv-largura').value = p ? (p.largura || '') : '';
+    document.getElementById('dv-diametro').value = p ? (p.diametro || '') : '';
+    document.getElementById('dv-dm2').value = p ? (p.dm2 || '') : '';
+    document.getElementById('dv-deseng').value = p ? (p.deseng || '') : '';
+    document.getElementById('dv-deseng-tempo').value = p ? (p.desengTempo || '') : '';
+    document.getElementById('dv-decap').value = p ? (p.decap || '') : '';
+    document.getElementById('dv-decap-tempo').value = p ? (p.decapTempo || '') : '';
+    document.getElementById('dv-electro').value = p ? (p.electro || '') : '';
+    document.getElementById('dv-electro-tempo').value = p ? (p.electroTempo || '') : '';
+    document.getElementById('dv-passiv').value = p ? (p.passiv || '') : '';
+    document.getElementById('dv-passiv-tempo').value = p ? (p.passivTempo || '') : '';
+
     // Carregar estado da foto
     const fotoCheck = document.getElementById('dv-foto');
     const fotoBadge = document.getElementById('dv-foto-badge');
@@ -500,7 +577,13 @@ window.verServico = function(servicoId) {
         fotoBadge.style.fontWeight = '700';
     }
     window.currentViewingServicoId = s.id;
-    prevPage = currentPage !== 'detalhe-servico' ? currentPage : 'trabalhos-curso';
+    if (currentPage !== 'detalhe-servico') {
+        prevPage = currentPage || 'trabalhos-curso';
+        detalheNavIds = buildDetalheNavList(prevPage, s, db);
+    } else if (!detalheNavIds.includes(s.id)) {
+        detalheNavIds = [s.id];
+    }
+    updateDetalheNavUI();
     switchPage('detalhe-servico');
 };
 
@@ -1708,4 +1791,273 @@ window.guardarFolhaProducao = function() {
 
     saveDB(db);
     showToast('Ficha de Produção guardada e sincronizada nos dois locais! ✅');
+};
+
+// --- EXPORTAR PARA EXCEL ---
+const EXP_PRINCIPAIS_KEYS = new Set([
+    'cliente', 'guia', 'ref', 'refInterna', 'peca', 'qty', 'peso', 'pesoTotal',
+    'dm2', 'tipoInox', 'ciclo', 'potencia', 'dimensoes', 'dataEntrada',
+    'dataPrevista', 'trabalhador', 'status', 'foto', 'observacoes'
+]);
+
+const EXP_COLUMNS = [
+    { key: 'cliente', header: 'Cliente', get: (s, p, c) => c ? c.name : 'Cliente Desconhecido' },
+    { key: 'guia', header: 'Guia de Remessa', get: (s) => s.guia || '' },
+    { key: 'ref', header: 'Ref', get: (s, p) => p ? (p.ref || '') : '' },
+    { key: 'refInterna', header: 'Ref Interna', get: (s, p) => p ? (p.refInterna || '') : '' },
+    { key: 'peca', header: 'Designação da Peça', get: (s, p) => p ? (p.name || '') : '' },
+    { key: 'qty', header: 'Quantidade', get: (s) => Number(s.qty) || 0 },
+    { key: 'peso', header: 'Peso Unit. (kg)', get: (s, p) => (p && p.peso !== undefined && p.peso !== null && p.peso !== '') ? Number(p.peso) : '' },
+    { key: 'pesoTotal', header: 'Peso Total (kg)', get: (s, p) => (p && p.peso && s.qty) ? Number((Number(p.peso) * Number(s.qty)).toFixed(3)) : '' },
+    { key: 'dm2', header: 'Área (dm²)', get: (s, p) => p ? (p.dm2 || '') : '' },
+    { key: 'tipoInox', header: 'Tipo de Inox', get: (s, p) => p ? (p.tipoInox || '') : '' },
+    { key: 'ciclo', header: 'Peças/Ciclo', get: (s, p) => (p && p.ciclo) ? Number(p.ciclo) : '' },
+    { key: 'potencia', header: 'Potência (A)', get: (s, p) => (p && p.potencia) ? Number(p.potencia) : '' },
+    { key: 'dimensoes', header: 'Dimensões', get: (s, p) => fpBuildDimensoes(s, p) },
+    { key: 'dataEntrada', header: 'Data de Entrada', get: (s) => s.dataEntrada || '' },
+    { key: 'dataPrevista', header: 'Saída Prevista / Prazo', get: (s) => s.dataPrevista || '' },
+    { key: 'dataReal', header: 'Data de Entrega', get: (s) => s.dataReal || '' },
+    { key: 'trabalhador', header: 'Trabalhador', get: (s) => s.trabalhador || 'Por Atribuir' },
+    { key: 'status', header: 'Estado', get: (s) => s.status || '' },
+    { key: 'foto', header: 'Foto', get: (s) => s.foto ? 'Sim' : 'Não' },
+    { key: 'observacoes', header: 'Observações', get: (s) => s.observacoes || '' },
+    {
+        key: 'banhos',
+        header: 'Banhos e Tempos',
+        get: (s, p) => {
+            if (!p) return '';
+            const parts = [];
+            if (p.deseng) parts.push(`Deseng: ${p.deseng}${p.desengTempo ? ' (' + p.desengTempo + ')' : ''}`);
+            if (p.decap) parts.push(`Decap: ${p.decap}${p.decapTempo ? ' (' + p.decapTempo + ')' : ''}`);
+            if (p.electro) parts.push(`Electro: ${p.electro}${p.electroTempo ? ' (' + p.electroTempo + ')' : ''}`);
+            if (p.passiv) parts.push(`Passiv: ${p.passiv}${p.passivTempo ? ' (' + p.passivTempo + ')' : ''}`);
+            return parts.join(' | ');
+        }
+    },
+    {
+        key: 'folhaProd',
+        header: 'Folha de Produção',
+        get: (s) => {
+            const parts = [];
+            if (s.dataInicioProd || s.horaInicioTrat) parts.push(`Início: ${s.dataInicioProd || ''} ${s.horaInicioTrat || ''}`.trim());
+            if (s.dataFimProd || s.horaFimTrat) parts.push(`Fim: ${s.dataFimProd || ''} ${s.horaFimTrat || ''}`.trim());
+            if (s.valorPassivacao) parts.push(`Passiv: ${s.valorPassivacao}`);
+            if (s.limpezaPosTrat) parts.push(`Limpeza: ${s.limpezaPosTrat}`);
+            if (s.qcOk) parts.push('OK: Sim');
+            if (s.testePassivacao) parts.push(`Teste Passiv: ${s.testePassivacao}`);
+            if (s.inspecaoVisual) parts.push('Insp. Visual: Sim');
+            if (s.obsTratamento) parts.push(`Obs Trat: ${s.obsTratamento}`);
+            if (s.obsQualidade) parts.push(`QC: ${s.obsQualidade}`);
+            return parts.join(' | ');
+        }
+    }
+];
+
+function getExportServicesFiltered(estadoFiltro, clienteFiltro) {
+    const db = getDB();
+    const servicos = db.servicos || [];
+    const clientes = db.clientes || [];
+    const pecasMap = new Map((db.pecas || []).map(x => [x.id, x]));
+    const clientesMap = new Map(clientes.map(x => [x.id, x]));
+
+    let list = servicos.filter(s => {
+        if (estadoFiltro === 'ativos') return s.status === 'Em Curso' || s.status === 'Pendente';
+        if (estadoFiltro === 'em_curso') return s.status === 'Em Curso';
+        if (estadoFiltro === 'pendente') return s.status === 'Pendente';
+        if (estadoFiltro === 'concluidos') return s.status === 'Concluído';
+        return true;
+    });
+
+    if (clienteFiltro && clienteFiltro !== 'all') {
+        const cid = parseInt(clienteFiltro);
+        list = list.filter(s => s.clienteId === cid);
+    }
+
+    if (estadoFiltro === 'concluidos') {
+        list.sort((a, b) => {
+            const dA = a.dataReal || a.dataEntrada || '';
+            const dB = b.dataReal || b.dataEntrada || '';
+            if (dB !== dA) return dB.localeCompare(dA);
+            return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+    } else {
+        list.sort((a, b) => {
+            const cA = clientesMap.get(a.clienteId);
+            const cB = clientesMap.get(b.clienteId);
+            const nameCmp = (cA ? cA.name : '').localeCompare(cB ? cB.name : '');
+            if (nameCmp !== 0) return nameCmp;
+            return (a.dataEntrada || '').localeCompare(b.dataEntrada || '');
+        });
+    }
+
+    return { list, pecasMap, clientesMap };
+}
+
+function getSelectedExportCols() {
+    const checked = new Set();
+    document.querySelectorAll('#exp-cols-grid input[type="checkbox"]:checked').forEach(chk => {
+        checked.add(chk.value);
+    });
+    return EXP_COLUMNS.filter(col => checked.has(col.key));
+}
+
+window.renderExportPage = function() {
+    const db = getDB();
+    const selCliente = document.getElementById('exp-filtro-cliente');
+    if (selCliente) {
+        const cur = selCliente.value || 'all';
+        const sortedClients = [...(db.clientes || [])].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+        selCliente.innerHTML = '<option value="all">Todos os Clientes</option>';
+        sortedClients.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.name;
+            selCliente.appendChild(opt);
+        });
+        selCliente.value = [...selCliente.options].some(o => o.value === cur) ? cur : 'all';
+    }
+    renderExportPreview();
+};
+
+window.expToggleAllCols = function(checked) {
+    document.querySelectorAll('#exp-cols-grid input[type="checkbox"]').forEach(chk => {
+        chk.checked = !!checked;
+    });
+    renderExportPreview();
+};
+
+window.expTogglePrincipais = function() {
+    document.querySelectorAll('#exp-cols-grid input[type="checkbox"]').forEach(chk => {
+        chk.checked = EXP_PRINCIPAIS_KEYS.has(chk.value);
+    });
+    renderExportPreview();
+};
+
+window.renderExportPreview = function() {
+    const estadoEl = document.getElementById('exp-filtro-estado');
+    const clienteEl = document.getElementById('exp-filtro-cliente');
+    const countEl = document.getElementById('exp-preview-count');
+    const thead = document.getElementById('exp-preview-head');
+    const tbody = document.getElementById('exp-preview-body');
+    if (!thead || !tbody) return;
+
+    const estadoFiltro = estadoEl ? estadoEl.value : 'ativos';
+    const clienteFiltro = clienteEl ? clienteEl.value : 'all';
+    const cols = getSelectedExportCols();
+    const { list, pecasMap, clientesMap } = getExportServicesFiltered(estadoFiltro, clienteFiltro);
+
+    if (countEl) {
+        countEl.textContent = `${list.length} ${list.length === 1 ? 'registo encontrado' : 'registos encontrados'}`;
+    }
+
+    if (!cols.length) {
+        thead.innerHTML = '';
+        tbody.innerHTML = '<tr><td style="text-align:center;padding:1.5rem;color:var(--text-muted);">Selecione pelo menos 1 campo para exportar.</td></tr>';
+        return;
+    }
+
+    thead.innerHTML = `<tr>${cols.map(c => `<th>${fpEscHtml(c.header)}</th>`).join('')}</tr>`;
+    const sample = list.slice(0, 10);
+    if (!sample.length) {
+        tbody.innerHTML = `<tr><td colspan="${cols.length}" style="text-align:center;padding:2rem;color:var(--text-muted);">Nenhum registo para este filtro.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = sample.map(s => {
+        const p = pecasMap.get(s.partId);
+        const c = clientesMap.get(s.clienteId);
+        return `<tr>${cols.map(col => `<td>${fpEscHtml(col.get(s, p, c))}</td>`).join('')}</tr>`;
+    }).join('');
+};
+
+function downloadExcelFile(rows, cols, sheetName, filePrefix) {
+    const today = new Date().toISOString().split('T')[0];
+    if (typeof XLSX !== 'undefined') {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = cols.map(col => {
+            let maxLen = col.header.length;
+            rows.forEach(r => {
+                const v = r[col.header] !== undefined && r[col.header] !== null ? String(r[col.header]) : '';
+                if (v.length > maxLen) maxLen = v.length;
+            });
+            return { wch: Math.min(Math.max(maxLen + 3, 10), 45) };
+        });
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        XLSX.writeFile(wb, `${filePrefix}_${today}.xlsx`);
+        showToast(`Excel exportado (${rows.length} registos)! ✅`);
+        return;
+    }
+
+    // Fallback CSV compatível com Excel PT caso esteja offline sem CDN SheetJS
+    const sep = ';';
+    const escCsv = (val) => {
+        const str = val !== undefined && val !== null ? String(val) : '';
+        if (str.includes(sep) || str.includes('"') || str.includes('\n')) {
+            return '"' + str.replace(/"/g, '""') + '"';
+        }
+        return str;
+    };
+    const headers = cols.map(c => escCsv(c.header)).join(sep);
+    const lines = rows.map(r => cols.map(c => escCsv(r[c.header])).join(sep));
+    const csvContent = '\uFEFF' + [headers, ...lines].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filePrefix}_${today}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Ficheiro CSV para Excel exportado (${rows.length} registos)! ✅`);
+}
+
+window.exportarExcelPersonalizado = function() {
+    const estadoEl = document.getElementById('exp-filtro-estado');
+    const clienteEl = document.getElementById('exp-filtro-cliente');
+    const estadoFiltro = estadoEl ? estadoEl.value : 'ativos';
+    const clienteFiltro = clienteEl ? clienteEl.value : 'all';
+    const cols = getSelectedExportCols();
+
+    if (!cols.length) return showToast('Selecione pelo menos 1 campo para exportar.');
+
+    const { list, pecasMap, clientesMap } = getExportServicesFiltered(estadoFiltro, clienteFiltro);
+    if (!list.length) return showToast('Não há registos para exportar neste filtro.');
+
+    const rows = list.map(s => {
+        const p = pecasMap.get(s.partId);
+        const c = clientesMap.get(s.clienteId);
+        const obj = {};
+        cols.forEach(col => {
+            obj[col.header] = col.get(s, p, c);
+        });
+        return obj;
+    });
+
+    const prefixMap = {
+        ativos: 'Tratinox_Trabalhos_em_Curso',
+        em_curso: 'Tratinox_Em_Curso',
+        pendente: 'Tratinox_Pendentes',
+        concluidos: 'Tratinox_Historico'
+    };
+    downloadExcelFile(rows, cols, 'Trabalhos', prefixMap[estadoFiltro] || 'Tratinox_Export');
+};
+
+window.exportarTrabalhosCursoRapido = function() {
+    const cols = EXP_COLUMNS.filter(col => EXP_PRINCIPAIS_KEYS.has(col.key));
+    const { list, pecasMap, clientesMap } = getExportServicesFiltered('ativos', 'all');
+    if (!list.length) return showToast('Não há trabalhos em curso para exportar.');
+
+    const rows = list.map(s => {
+        const p = pecasMap.get(s.partId);
+        const c = clientesMap.get(s.clienteId);
+        const obj = {};
+        cols.forEach(col => {
+            obj[col.header] = col.get(s, p, c);
+        });
+        return obj;
+    });
+
+    downloadExcelFile(rows, cols, 'Trabalhos em Curso', 'Tratinox_Trabalhos_em_Curso');
 };

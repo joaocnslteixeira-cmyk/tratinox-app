@@ -11,6 +11,8 @@
     <!-- Firebase SDK (Realtime Database Compatibility Mode) -->
     <script src="https://www.gstatic.com/firebasejs/10.9.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.9.0/firebase-database-compat.js"></script>
+    <!-- SheetJS para Exportar Excel (.xlsx) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
     <div id="login-view" class="view active">
@@ -52,6 +54,7 @@
                 <li data-target="historico"><i class="fa-solid fa-clock-rotate-left"></i> Histórico</li>
                 <li data-target="pecas"><i class="fa-solid fa-cubes"></i> Peças</li>
                 <li data-target="clientes"><i class="fa-solid fa-users"></i> Clientes</li>
+                <li data-target="exportar-excel"><i class="fa-solid fa-file-excel"></i> Exportar Excel</li>
             </ul>
             <div class="user-info">
                 <div class="avatar"><i class="fa-solid fa-user"></i></div>
@@ -363,8 +366,9 @@
 
                 <div id="page-trabalhos-curso" class="page">
                     <div class="card">
-                        <div class="card-header-flex">
+                        <div class="card-header-flex" style="flex-wrap:wrap;gap:10px;align-items:center;">
                             <h3>Gráfico de Controlo de Entregas</h3>
+                            <button type="button" class="btn small-btn" style="background:#059669;color:white;" onclick="exportarTrabalhosCursoRapido()" title="Exportar todos os trabalhos em curso para Excel"><i class="fa-solid fa-file-excel"></i> Exportar Excel</button>
                         </div>
                         <div class="table-responsive">
                             <table class="data-table">
@@ -418,11 +422,18 @@
                 <div id="page-detalhe-servico" class="page">
                     <div class="card form-card">
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                            <h3 style="margin:0;">
-                                <button class="btn small-btn secondary-btn" onclick="voltarDetalhe()" style="margin-right:10px;"><i class="fa-solid fa-arrow-left"></i></button>
-                                <i class="fa-solid fa-magnifying-glass" style="color:var(--primary);"></i> Ficha do Serviço (Consulta)
+                            <h3 style="margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+                                <button class="btn small-btn secondary-btn" onclick="voltarDetalhe()" title="Voltar à lista"><i class="fa-solid fa-arrow-left"></i> Voltar</button>
+                                <span><i class="fa-solid fa-magnifying-glass" style="color:var(--primary);"></i> Ficha do Serviço (Consulta)</span>
                             </h3>
-                            <button class="btn small-btn editor-only" id="btn-editar-do-detalhe" style="background:#475569;color:white;" onclick="abrirEdicaoAtual()"><i class="fa-solid fa-pen-to-square"></i> Editar Serviço & Peça</button>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <div class="dv-nav-group" id="dv-nav-group">
+                                    <button type="button" class="btn small-btn outline-btn" id="dv-prev-btn" onclick="navegarServicoDetalhe(-1)" title="Serviço anterior"><i class="fa-solid fa-chevron-left"></i></button>
+                                    <span id="dv-nav-pos" class="dv-nav-pos">1 / 1</span>
+                                    <button type="button" class="btn small-btn outline-btn" id="dv-next-btn" onclick="navegarServicoDetalhe(1)" title="Serviço seguinte"><i class="fa-solid fa-chevron-right"></i></button>
+                                </div>
+                                <button class="btn small-btn editor-only" id="btn-editar-do-detalhe" style="background:#475569;color:white;" onclick="abrirEdicaoAtual()"><i class="fa-solid fa-pen-to-square"></i> Editar Serviço & Peça</button>
+                            </div>
                         </div>
 
                         <h5 style="margin-top:1.5rem;margin-bottom:0.5rem;color:var(--primary);">Informação do Serviço</h5>
@@ -882,6 +893,85 @@
                             <button type="button" class="btn primary-btn editor-only" style="padding:0.9rem 2rem;font-size:1rem;" onclick="guardarFolhaProducao()">
                                 <i class="fa-solid fa-floppy-disk"></i> Guardar Ficha de Produção
                             </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PÁGINA: EXPORTAR EXCEL -->
+                <div id="page-exportar-excel" class="page">
+                    <div class="card">
+                        <div class="card-header-flex" style="flex-wrap:wrap;gap:1rem;align-items:center;">
+                            <div>
+                                <h3 style="margin:0;"><i class="fa-solid fa-file-excel" style="color:#059669;"></i> Exportar para Excel</h3>
+                                <p style="font-size:0.85rem;color:var(--text-muted);margin-top:4px;">Exporte os dados de Trabalhos em Curso (e/ou Histórico) com os campos necessários para a faturação e controlo.</p>
+                            </div>
+                            <button type="button" class="btn primary-btn" style="background:#059669;" onclick="exportarExcelPersonalizado()">
+                                <i class="fa-solid fa-download"></i> Descarregar Excel (.xlsx)
+                            </button>
+                        </div>
+
+                        <div class="grid-2" style="margin-bottom:1.25rem;">
+                            <div class="input-group" style="margin-bottom:0;">
+                                <label>1. Estado dos Serviços</label>
+                                <select id="exp-filtro-estado" onchange="renderExportPreview()">
+                                    <option value="ativos" selected>Trabalhos em Curso (Em Curso + Pendentes)</option>
+                                    <option value="em_curso">Apenas Em Curso</option>
+                                    <option value="pendente">Apenas Aguardar Produção (Pendente)</option>
+                                    <option value="concluidos">Concluídos (Histórico)</option>
+                                </select>
+                            </div>
+                            <div class="input-group" style="margin-bottom:0;">
+                                <label>2. Filtrar por Cliente</label>
+                                <select id="exp-filtro-cliente" onchange="renderExportPreview()">
+                                    <option value="all">Todos os Clientes</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="exp-fields-box">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+                                <strong style="font-size:0.9rem;color:var(--text-main);">3. Campos a incluir no ficheiro Excel:</strong>
+                                <div style="display:flex;gap:0.5rem;">
+                                    <button type="button" class="btn small-btn outline-btn" onclick="expToggleAllCols(true)">Marcar Todos</button>
+                                    <button type="button" class="btn small-btn outline-btn" onclick="expTogglePrincipais()">Só Principais</button>
+                                </div>
+                            </div>
+                            <div class="exp-cols-grid" id="exp-cols-grid">
+                                <label class="exp-col-chk"><input type="checkbox" value="cliente" checked onchange="renderExportPreview()"> Cliente</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="guia" checked onchange="renderExportPreview()"> Guia de Remessa</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="ref" checked onchange="renderExportPreview()"> Ref</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="refInterna" checked onchange="renderExportPreview()"> Ref Interna</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="peca" checked onchange="renderExportPreview()"> Designação da Peça</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="qty" checked onchange="renderExportPreview()"> Quantidade</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="peso" checked onchange="renderExportPreview()"> Peso Unit. (kg)</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="pesoTotal" checked onchange="renderExportPreview()"> Peso Total (kg)</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="dm2" checked onchange="renderExportPreview()"> Área (dm²)</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="tipoInox" checked onchange="renderExportPreview()"> Tipo de Inox</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="ciclo" checked onchange="renderExportPreview()"> Peças/Ciclo</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="potencia" checked onchange="renderExportPreview()"> Potência (A)</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="dimensoes" checked onchange="renderExportPreview()"> Dimensões</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="dataEntrada" checked onchange="renderExportPreview()"> Data de Entrada</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="dataPrevista" checked onchange="renderExportPreview()"> Prazo / Saída Prevista</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="dataReal" onchange="renderExportPreview()"> Data de Entrega</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="trabalhador" checked onchange="renderExportPreview()"> Trabalhador</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="status" checked onchange="renderExportPreview()"> Estado</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="foto" checked onchange="renderExportPreview()"> Foto Registada</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="observacoes" checked onchange="renderExportPreview()"> Observações</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="banhos" onchange="renderExportPreview()"> Banhos e Tempos</label>
+                                <label class="exp-col-chk"><input type="checkbox" value="folhaProd" onchange="renderExportPreview()"> Folha de Produção</label>
+                            </div>
+                        </div>
+
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin:1rem 0 0.6rem;flex-wrap:wrap;gap:0.5rem;">
+                            <span id="exp-preview-count" style="font-size:0.9rem;font-weight:700;color:var(--primary);">0 registos encontrados</span>
+                            <span style="font-size:0.8rem;color:var(--text-muted);">Pré-visualização (primeiras 10 linhas)</span>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="data-table" id="exp-preview-table">
+                                <thead id="exp-preview-head"></thead>
+                                <tbody id="exp-preview-body"></tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
